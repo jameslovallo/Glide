@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: glide-build-${{ github.ref }}
@@ -94,9 +94,17 @@ jobs:
           fi
           "$APKSIGNER" verify --verbose app/build/outputs/apk/release/app-release.apk
 
-      - name: Upload release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: glide-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_NAME="${VERSION_NAME:-0.0.0}"
+          TAG="v${VERSION_NAME}-build.${GITHUB_RUN_NUMBER}"
+          APK_NAME="glide-${TAG}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          gh release create "$TAG" "$APK_NAME" \
+            --target "$GITHUB_SHA" \
+            --title "Glide v${VERSION_NAME} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Signed release APK built from commit ${GITHUB_SHA} by [workflow run ${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
